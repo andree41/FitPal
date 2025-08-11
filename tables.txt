@@ -1,0 +1,438 @@
+create table public.chat_media (
+  id uuid not null default extensions.uuid_generate_v4 (),
+  chat_id uuid null,
+  message_id uuid null,
+  media_url text not null,
+  media_type text not null,
+  created_at timestamp with time zone null default now(),
+  constraint chat_media_pkey primary key (id),
+  constraint chat_media_chat_id_fkey foreign KEY (chat_id) references chats (id) on delete CASCADE,
+  constraint chat_media_message_id_fkey foreign KEY (message_id) references messages (id) on delete CASCADE
+) TABLESPACE pg_default;
+
+create table public.chat_messages (
+  id uuid not null default extensions.uuid_generate_v4 (),
+  sender_id uuid null default auth.uid (),
+  community_id uuid null,
+  content text not null,
+  sent_at timestamp with time zone null default now(),
+  is_read boolean null default false,
+  constraint chat_messages_pkey primary key (id),
+  constraint chat_messages_community_id_fkey foreign KEY (community_id) references communities (id),
+  constraint chat_messages_sender_id_fkey foreign KEY (sender_id) references auth.users (id)
+) TABLESPACE pg_default;
+
+create table public.chat_participants (
+  id uuid not null default extensions.uuid_generate_v4 (),
+  chat_id uuid null,
+  user_id uuid null,
+  role text null default 'member'::text,
+  joined_at timestamp with time zone null default now(),
+  constraint chat_participants_pkey primary key (id),
+  constraint chat_participants_chat_id_user_id_key unique (chat_id, user_id),
+  constraint chat_participants_chat_id_fkey foreign KEY (chat_id) references chats (id) on delete CASCADE,
+  constraint chat_participants_user_id_fkey foreign KEY (user_id) references users (id) on delete CASCADE
+) TABLESPACE pg_default;
+
+create table public.chats (
+  id uuid not null default extensions.uuid_generate_v4 (),
+  name text null,
+  avatar_url text null,
+  is_group boolean null default false,
+  last_message_at timestamp with time zone null default now(),
+  created_at timestamp with time zone null default now(),
+  constraint chats_pkey primary key (id)
+) TABLESPACE pg_default;
+
+create table public.messages (
+  id uuid not null default extensions.uuid_generate_v4 (),
+  chat_id uuid null,
+  user_id uuid null,
+  content text null,
+  is_image boolean null default false,
+  image_url text null,
+  created_at timestamp with time zone null default now(),
+  constraint messages_pkey primary key (id),
+  constraint messages_chat_id_fkey foreign KEY (chat_id) references chats (id) on delete CASCADE,
+  constraint messages_user_id_fkey foreign KEY (user_id) references users (id) on delete set null
+) TABLESPACE pg_default;
+
+create table public.profiles (
+  id uuid not null default auth.uid (),
+  username text null,
+  full_name text null,
+  avatar_url text null,
+  bio text null,
+  location text null,
+  created_at timestamp with time zone null default now(),
+  role text null,
+  email text null,
+  phone text null,
+  constraint profiles_pkey primary key (id),
+  constraint profiles_username_key unique (username),
+  constraint profiles_id_fkey foreign KEY (id) references auth.users (id)
+) TABLESPACE pg_default;
+
+create index IF not exists idx_profiles_email on public.profiles using btree (email) TABLESPACE pg_default;
+
+create table public.users (
+  id uuid not null default extensions.uuid_generate_v4 (),
+  name text not null,
+  avatar_url text null,
+  bio text null,
+  last_seen timestamp with time zone null default now(),
+  created_at timestamp with time zone null default now(),
+  constraint users_pkey primary key (id)
+) TABLESPACE pg_default;
+
+create table public.categories (
+  id uuid not null default extensions.uuid_generate_v4 (),
+  name text not null,
+  icon text null,
+  color text null,
+  constraint categories_pkey primary key (id),
+  constraint categories_name_key unique (name)
+) TABLESPACE pg_default;
+
+create table public.communities (
+  id uuid not null default extensions.uuid_generate_v4 (),
+  name text not null,
+  category text not null,
+  description text null,
+  image text not null,
+  location text not null,
+  members integer not null default 0,
+  rating numeric null,
+  created_at timestamp with time zone null default now(),
+  updated_at timestamp with time zone null,
+  user_id uuid null default auth.uid (),
+  rules text null,
+  is_private boolean null default false,
+  requires_approval boolean null default false,
+  allows_events boolean null default true,
+  latitude double precision null,
+  longitude double precision null,
+  location_detected_at timestamp with time zone null,
+  constraint communities_pkey primary key (id)
+) TABLESPACE pg_default;
+
+create index IF not exists idx_communities_location on public.communities using btree (latitude, longitude) TABLESPACE pg_default;
+
+create table public.community_members (
+  id uuid not null default extensions.uuid_generate_v4 (),
+  community_id uuid not null,
+  user_id uuid not null,
+  role text not null default 'member'::text,
+  joined_at timestamp with time zone null default now(),
+  constraint community_members_pkey primary key (id),
+  constraint community_members_community_id_user_id_key unique (community_id, user_id),
+  constraint community_members_community_id_fkey foreign KEY (community_id) references communities (id),
+  constraint community_members_user_id_fkey foreign KEY (user_id) references auth.users (id)
+) TABLESPACE pg_default;
+
+create table public.event_participants (
+  id uuid not null default extensions.uuid_generate_v4 (),
+  event_id uuid not null,
+  user_id uuid not null,
+  status text not null default 'registered'::text,
+  registered_at timestamp with time zone not null default now(),
+  constraint event_participants_pkey primary key (id),
+  constraint event_participants_event_id_fkey foreign KEY (event_id) references events (id) on delete CASCADE,
+  constraint event_participants_user_id_fkey foreign KEY (user_id) references profiles (id) on delete CASCADE
+) TABLESPACE pg_default;
+
+create table public.events (
+  name text not null,
+  category text not null,
+  image text null,
+  date timestamp with time zone not null,
+  location text not null,
+  attendees integer null default 0,
+  capacity integer null,
+  community_name text not null,
+  is_popular boolean null default false,
+  is_free boolean null default true,
+  price text null,
+  game_format text null,
+  activity_access text null,
+  skill_level text null,
+  activity_type text null,
+  description text null,
+  created_at timestamp with time zone null default now(),
+  created_by uuid null default auth.uid (),
+  id uuid not null default gen_random_uuid (),
+  image_url text null,
+  latitude double precision null,
+  longitude double precision null,
+  location_detected_at timestamp with time zone null,
+  constraint events_pkey primary key (id),
+  constraint events_created_by_fkey foreign KEY (created_by) references auth.users (id)
+) TABLESPACE pg_default;
+
+create index IF not exists idx_events_location on public.events using btree (latitude, longitude) TABLESPACE pg_default;
+
+create table public.notifications (
+  id uuid not null default extensions.uuid_generate_v4 (),
+  user_id uuid null default auth.uid (),
+  type text not null,
+  content text not null,
+  related_id uuid null,
+  created_at timestamp with time zone null default now(),
+  is_read boolean null default false,
+  constraint notifications_pkey primary key (id),
+  constraint notifications_user_id_fkey foreign KEY (user_id) references auth.users (id)
+) TABLESPACE pg_default;
+
+create table public.post_comments (
+  id uuid not null default gen_random_uuid (),
+  post_id uuid not null,
+  user_id uuid not null,
+  content text not null,
+  created_at timestamp with time zone null default now(),
+  constraint post_comments_pkey primary key (id),
+  constraint post_comments_post_id_fkey foreign KEY (post_id) references posts (id) on delete CASCADE,
+  constraint post_comments_user_id_fkey foreign KEY (user_id) references auth.users (id) on delete CASCADE
+) TABLESPACE pg_default;
+
+create table public.post_interactions (
+  id uuid not null default gen_random_uuid (),
+  post_id uuid not null,
+  user_id uuid not null,
+  interaction_type text not null,
+  created_at timestamp with time zone null default now(),
+  constraint post_interactions_pkey primary key (id),
+  constraint post_interactions_post_id_user_id_interaction_type_key unique (post_id, user_id, interaction_type),
+  constraint post_interactions_post_id_fkey foreign KEY (post_id) references posts (id) on delete CASCADE,
+  constraint post_interactions_user_id_fkey foreign KEY (user_id) references auth.users (id) on delete CASCADE
+) TABLESPACE pg_default;
+
+create table public.posts (
+  id uuid not null default gen_random_uuid (),
+  user_id uuid not null,
+  type text not null default 'photo'::text,
+  caption text null,
+  images text[] not null,
+  video_thumbnail text null,
+  video_duration text null,
+  created_at timestamp with time zone null default now(),
+  location text null,
+  tags text[] null,
+  constraint posts_pkey primary key (id),
+  constraint fk_posts_profiles foreign KEY (user_id) references profiles (id),
+  constraint posts_user_id_fkey foreign KEY (user_id) references auth.users (id) on delete CASCADE
+) TABLESPACE pg_default;
+
+create table public.profiles (
+  id uuid not null default auth.uid (),
+  username text null,
+  full_name text null,
+  avatar_url text null,
+  bio text null,
+  location text null,
+  created_at timestamp with time zone null default now(),
+  role text null,
+  email text null,
+  phone text null,
+  constraint profiles_pkey primary key (id),
+  constraint profiles_username_key unique (username),
+  constraint profiles_id_fkey foreign KEY (id) references auth.users (id)
+) TABLESPACE pg_default;
+
+create table public.users (
+  id uuid not null default extensions.uuid_generate_v4 (),
+  name text not null,
+  avatar_url text null,
+  bio text null,
+  last_seen timestamp with time zone null default now(),
+  created_at timestamp with time zone null default now(),
+  constraint users_pkey primary key (id)
+) TABLESPACE pg_default;
+
+create table public.reviews (
+  id uuid not null default gen_random_uuid (),
+  reviewer_id uuid not null,
+  event_id uuid null,
+  rating integer not null,
+  review_text text not null,
+  created_at timestamp with time zone null default now(),
+  updated_at timestamp with time zone null,
+  reviewer_name text null,
+  reviewer_image text null,
+  event_name text null,
+  constraint reviews_pkey primary key (id),
+  constraint reviews_event_id_fkey foreign KEY (event_id) references events (id) on delete set null,
+  constraint reviews_reviewer_id_fkey foreign KEY (reviewer_id) references profiles (id) on delete CASCADE,
+  constraint reviews_rating_check check (
+    (
+      (rating >= 1)
+      and (rating <= 5)
+    )
+  )
+) TABLESPACE pg_default;
+
+create index IF not exists idx_reviews_reviewer_id on public.reviews using btree (reviewer_id) TABLESPACE pg_default;
+
+create index IF not exists idx_reviews_event_id on public.reviews using btree (event_id) TABLESPACE pg_default;
+
+create table public.past_events (
+  id uuid not null default gen_random_uuid (),
+  original_event_id uuid null,
+  user_id uuid not null,
+  name text not null,
+  image_url text not null,
+  event_date timestamp with time zone not null,
+  location text not null,
+  category text not null,
+  user_role text not null,
+  user_result text null,
+  description text null,
+  created_at timestamp with time zone null default now(),
+  community_name text null,
+  is_popular boolean null default false,
+  skill_level text null,
+  constraint past_events_pkey primary key (id),
+  constraint past_events_original_event_id_fkey foreign KEY (original_event_id) references events (id) on delete set null,
+  constraint past_events_user_id_fkey foreign KEY (user_id) references profiles (id) on delete CASCADE
+) TABLESPACE pg_default;
+
+create index IF not exists idx_past_events_user_id on public.past_events using btree (user_id) TABLESPACE pg_default;
+
+create index IF not exists idx_past_events_original_event_id on public.past_events using btree (original_event_id) TABLESPACE pg_default;
+
+create index IF not exists idx_past_events_category on public.past_events using btree (category) TABLESPACE pg_default;
+
+create table public.rsvp (
+  id uuid not null default gen_random_uuid (),
+  event_id uuid not null,
+  user_id uuid not null,
+  status text not null,
+  additional_guests integer not null default 0,
+  note text null,
+  notify_me boolean not null default true,
+  skill_level text null,
+  game_format text null,
+  age integer null,
+  gender text null,
+  have_equipment boolean null,
+  accept_weather_policy boolean null,
+  created_at timestamp with time zone null default now(),
+  updated_at timestamp with time zone null,
+  constraint rsvp_pkey primary key (id),
+  constraint rsvp_event_user_unique unique (event_id, user_id),
+  constraint rsvp_user_id_fkey foreign KEY (user_id) references profiles (id) on delete CASCADE,
+  constraint rsvp_event_id_fkey foreign KEY (event_id) references events (id) on delete CASCADE,
+  constraint rsvp_game_format_check check (
+    (
+      game_format = any (
+        array[
+          'Casual'::text,
+          'Competitive'::text,
+          'Training'::text,
+          'Tournament'::text
+        ]
+      )
+    )
+  ),
+  constraint rsvp_skill_level_check check (
+    (
+      skill_level = any (
+        array[
+          'Beginner'::text,
+          'Intermediate'::text,
+          'Advanced'::text
+        ]
+      )
+    )
+  ),
+  constraint rsvp_status_check check (
+    (
+      status = any (
+        array['Going'::text, 'Maybe'::text, 'Not Going'::text]
+      )
+    )
+  ),
+  constraint rsvp_gender_check check (
+    (
+      gender = any (
+        array[
+          'Male'::text,
+          'Female'::text,
+          'Prefer not to say'::text
+        ]
+      )
+    )
+  )
+) TABLESPACE pg_default;
+
+create index IF not exists idx_rsvp_event_id on public.rsvp using btree (event_id) TABLESPACE pg_default;
+
+create index IF not exists idx_rsvp_user_id on public.rsvp using btree (user_id) TABLESPACE pg_default;
+
+create index IF not exists idx_rsvp_status on public.rsvp using btree (status) TABLESPACE pg_default;
+
+create trigger rsvp_attendees_trigger
+after INSERT
+or DELETE
+or
+update on rsvp for EACH row
+execute FUNCTION update_event_attendees ();
+
+create table public.sports_interests (
+  id uuid not null default gen_random_uuid (),
+  user_id uuid not null,
+  sport_name text not null,
+  icon_name text not null,
+  is_selected boolean not null default false,
+  skill_level text not null,
+  representation text not null,
+  description text null,
+  created_at timestamp with time zone null default now(),
+  updated_at timestamp with time zone null,
+  constraint sports_interests_pkey primary key (id),
+  constraint sports_interests_user_sport_unique unique (user_id, sport_name),
+  constraint sports_interests_user_id_fkey foreign KEY (user_id) references profiles (id) on delete CASCADE,
+  constraint sports_interests_representation_check check (
+    (
+      representation = any (
+        array[
+          'No'::text,
+          'School'::text,
+          'Region'::text,
+          'National'::text
+        ]
+      )
+    )
+  ),
+  constraint sports_interests_skill_level_check check (
+    (
+      skill_level = any (
+        array[
+          'Beginner'::text,
+          'Intermediate'::text,
+          'Advanced'::text,
+          'Amateur'::text
+        ]
+      )
+    )
+  )
+) TABLESPACE pg_default;
+
+create index IF not exists idx_sports_interests_user_id on public.sports_interests using btree (user_id) TABLESPACE pg_default;
+
+create index IF not exists idx_sports_interests_sport_name on public.sports_interests using btree (sport_name) TABLESPACE pg_default;
+
+create table public.user_followers (
+  id uuid not null default gen_random_uuid (),
+  follower_id uuid not null,
+  following_id uuid not null,
+  created_at timestamp with time zone not null default now(),
+  constraint user_followers_pkey primary key (id),
+  constraint user_followers_follower_following_key unique (follower_id, following_id),
+  constraint user_followers_follower_id_fkey foreign KEY (follower_id) references profiles (id) on delete CASCADE,
+  constraint user_followers_following_id_fkey foreign KEY (following_id) references profiles (id) on delete CASCADE,
+  constraint user_followers_no_self_follow check ((follower_id <> following_id))
+) TABLESPACE pg_default;
+
+create index IF not exists idx_user_followers_follower_id on public.user_followers using btree (follower_id) TABLESPACE pg_default;
+
+create index IF not exists idx_user_followers_following_id on public.user_followers using btree (following_id) TABLESPACE pg_default;
